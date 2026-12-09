@@ -1,0 +1,46 @@
+# ---- Data: never committed; re-create with `python scripts/download_data.py` ----
+data/*
+!data/README.md
+
+# Large / binary data formats anywhere in the repo
+*.parquet
+*.feather
+*.arrow
+*.h5ad
+*.loom
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.zarr/
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.gz
+*.part
+
+# Raw simulation output (large; regenerable from scripts). Small summary tables
+# in results/ and figures in results/figures/ ARE committed.
+results/raw/
+results/cache/
+
+# Python / Jupyter / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
+
+# Paper build artefacts
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.synctex.gz
