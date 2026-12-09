@@ -87,8 +87,49 @@ numbers, open questions, next step.
 
 **Open questions**
 - User decision: switch the main transcriptomic source to the Allen 2026 atlas (proposal in decisions.md)?
+  → Accepted by the user on 2026-12-09 (see decisions.md).
 - Exact number of FlyWire types per matching tier (Phase 2, Kaggle job on annotations + atlas metadata).
 
 **Next step**
 - Phase 2 (after the decision): add the chosen transcriptomic source(s) to download_data.py; a Kaggle job that
   counts FlyWire types per tier and builds the cell-type/hemilineage matching table with confidence scores.
+
+---
+
+## 2026-12-09 — Phase 2 (preparation): baseline Shiu et al. model, wrapper with per-neuron multipliers
+
+**Target experiment (Shiu et al. 2024, doi:10.1038/s41586-024-07763-9, full text via PMC)**
+- Fig. 1: Poisson activation of the 21 labellar sugar GRNs of one hemisphere (v630 IDs from the authors'
+  `figures.ipynb`) for 1 s, 30 trials; readout = MN9 (proboscis extension motor neuron) firing rate.
+- Paper numbers to reproduce: MN9 activated in 100% of simulations at 100 Hz; 1 of 100 shuffled-connectome
+  simulations; 45 of 127,400 neurons respond (> 0 Hz) at 10 Hz and 455 at 200 Hz; contralateral MN9 > ipsilateral;
+  runtime ~5 min per 1-s trial per CPU thread (paper's hardware).
+- The authors' own 100 Hz output (`results/example/sugarR_100Hz.parquet`, v630, 30 trials) is in the pinned repo and
+  is used as a second reference.
+
+**Done (code only; no full-size computation in the dev container)**
+- `src/fly_receptor_map/model.py`: Brian2 wrapper of the Shiu LIF model with per-neuron `gain` and
+  `threshold_mult` (definitions in decisions.md), parallel trials (`simulate`), shuffled-weight null
+  (`simulate_shuffles`), timing and per-worker peak RSS.
+- `src/fly_receptor_map/shiu_original.py`: runs the *original* `model.py` (pinned commit 91bdd1e) trial by trial in fresh
+  processes, for the equivalence check. `shiu_ref.py`: stimulus/readout IDs with provenance, v630 → v783 mapping.
+- `scripts/reproduce_shiu_mn9.py` with subcommands `equivalence`, `sweep`, `shuffle`; `compute.MemSampler` records
+  system peak RAM.
+- `scripts/kaggle_run.py`: now commits and pushes partial results after each successful step (run.json
+  `status: running`), so a timeout in a later step does not lose earlier results.
+- Job `jobs/baseline_mn9.yaml` (next_job.txt): (1) equivalence v630 100 Hz, 4 seeds; (2) sweep v630 at 100/10/200 Hz,
+  30 trials each, plus the comparison with the authors' output; (3) shuffle v630, 100 permutations; (4) sweep v783 100 Hz.
+
+**Results (dev container, tests only)**
+- `pytest`: 6 passed. `tests/test_model.py` on a 60-neuron toy network: the original code and the wrapper with all
+  multipliers = 1 give **identical spike trains** (2 of 2 seeds, 200 ms); gain 0 / threshold multiplier 3 change activity
+  as intended. A toy run of all three subcommands produced all output files. These toy runs say nothing about the
+  paper's result; the full-size numbers (MN9 rates, active-neuron counts, runtime, memory) come from the Kaggle job.
+
+**Open questions**
+- Some of the paper's 21 sugar GRNs are labelled as other gustatory subclasses in the current annotations (a83b277);
+  relevant for which neurons count as "sugar GRNs" in Aim 3 tests.
+- One of the 21 GRNs (`720575940620900446`) is missing in v783, so the v783 run stimulates 20.
+
+**Next step**
+- User: run job `baseline_mn9` on Kaggle (CPU). Then read `results/runs/<run_id>/` and log the numbers here.

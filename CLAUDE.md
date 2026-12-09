@@ -17,8 +17,9 @@ the same size)?
 
 ### Plan (three aims)
 
-1. **Receptor map.** For cell types that can be matched between the Fly Cell Atlas head snRNA-seq
-   and FlyWire cell type annotations, estimate expression of receptors for dopamine, serotonin
+1. **Receptor map.** For cell types that can be matched between single-nucleus transcriptomes (main
+   source: Allen et al. 2026 central-brain atlas, GEO GSE296540; secondary: Fly Cell Atlas head) and
+   FlyWire cell type annotations (or, where type-level matching is not validated, hemilineages), estimate expression of receptors for dopamine, serotonin
    (5-HT), octopamine and feeding-related neuropeptides. Report match quality and uncertainty per
    cell type; unmatched types stay unassigned (no imputation unless decided in `notes/decisions.md`).
 2. **Hunger model.** Implement hunger as gain/threshold changes in receptor-expressing neurons in
@@ -93,7 +94,8 @@ Pinned in `scripts/download_data.py` (run `python scripts/download_data.py --lis
 | `shiu_model` | Shiu et al. LIF model code, `Connectivity_783.parquet`, `Completeness_783.csv` | git commit `91bdd1e` |
 | `flywire_annotations` | FlyWire v783 neuron annotations (`Supplemental_file1_neuron_annotations.tsv`) | git commit `a83b277` |
 | `flywire_zenodo_783` (optional) | FlyWire v783 connections and neuropil counts, Zenodo doi:10.5281/zenodo.10676866 | md5 per file |
-| `fly_cell_atlas_head` | Fly Cell Atlas head snRNA-seq | **not yet pinned**: FCA hosts were unreachable from the dev container on 2026-12-09 |
+| `allen_central_brain` (planned, Phase 3) | Allen et al. 2026 central-brain snRNA-seq, GEO GSE296540 | **not yet added** |
+| `fly_cell_atlas_head` (secondary) | Fly Cell Atlas head snRNA-seq | **not yet pinned**: FCA hosts were unreachable from the dev container on 2026-12-09 |
 
 ## How to run
 

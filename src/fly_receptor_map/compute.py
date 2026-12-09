@@ -102,6 +102,40 @@ def parallel_map(
         return Parallel(n_jobs=n_jobs, verbose=verbose)(delayed(func)(x) for x in items)
 
 
+class MemSampler:
+    """Context manager: samples system RAM in use (MemTotal - MemAvailable) every `interval` s; .peak_gb."""
+
+    def __init__(self, interval: float = 2.0):
+        import threading
+
+        self.interval, self.peak_gb, self._stop = interval, 0.0, threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    def _used(self) -> float:
+        info = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                info[k] = int(v.split()[0])
+        return (info["MemTotal"] - info["MemAvailable"]) / 1024**2
+
+    def _loop(self):
+        while not self._stop.is_set():
+            try:
+                self.peak_gb = max(self.peak_gb, self._used())
+            except OSError:
+                return
+            self._stop.wait(self.interval)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        self._thread.join()
+
+
 # ----------------------------------------------------------------------------- GPU
 def gpu_info() -> list[dict[str, str]]:
     """GPUs reported by nvidia-smi (empty list if none or nvidia-smi is missing)."""

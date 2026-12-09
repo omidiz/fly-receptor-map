@@ -1,0 +1,15 @@
+name: baseline_mn9
+description: >
+  Phase 2. Reproduce Shiu et al. (2024) Fig. 1: activating the 21 right-hemisphere sugar GRNs drives MN9.
+  (1) equivalence: original Shiu code vs our wrapper with all multipliers = 1, same seeds, spike trains must be
+  identical (+ positive control); (2) sweep on the paper's data (v630) at 100, 10 and 200 Hz, 30 trials each,
+  compared with the authors' shipped 100 Hz output; (3) shuffled-connectome null (100 weight permutations, v630);
+  (4) same 100 Hz sweep on FlyWire v783 (the data version used in later phases). Records runtime and memory.
+data: [shiu_model, flywire_annotations]
+accelerator: cpu
+timeout_min: 300                              # per step
+steps:
+  - python scripts/reproduce_shiu_mn9.py equivalence --version 630 --rate 100 --n-seeds 4 --seed {seed} --out {run_dir}
+  - python scripts/reproduce_shiu_mn9.py sweep --version 630 --rates 100 10 200 --n-trials 30 --seed {seed} --out {run_dir}
+  - python scripts/reproduce_shiu_mn9.py shuffle --version 630 --rate 100 --n-shuffles 100 --seed {seed} --out {run_dir}
+  - python scripts/reproduce_shiu_mn9.py sweep --version 783 --rates 100 --n-trials 30 --seed {seed} --out {run_dir}

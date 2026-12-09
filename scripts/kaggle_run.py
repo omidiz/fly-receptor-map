@@ -236,9 +236,26 @@ def main(argv: list[str] | None = None) -> int:
 
     exit_code = 0
     t_run = time.time()
-    for cmd in steps:
+    limit = args.max_file_mb * 1024**2
+    record["not_committed_large_files"] = []
+
+    def finalize(final: bool) -> None:
+        """Move large files out of the run dir and write run.json (partial until final)."""
+        for p in sorted(run_dir.rglob("*")):
+            if p.is_file() and p.stat().st_size > limit:
+                dest = RAW_DIR / run_id / p.relative_to(run_dir)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(p), dest)
+                record["not_committed_large_files"].append(
+                    {"file": str(p.relative_to(REPO)), "moved_to": str(dest.relative_to(REPO)), "mb": round(dest.stat().st_size / 1024**2, 1)}
+                )
+        record["status"] = "finished" if final else "running"
+        record["seconds_total"] = round(time.time() - t_run, 1)
+        (run_dir / "run.json").write_text(json.dumps(record, indent=2, default=str) + "\n")
+
+    for k, cmd in enumerate(steps, 1):
         shown = " ".join(shlex.quote(c) for c in cmd).replace(sys.executable, "python")
-        log(f"\n== step: {shown}")
+        log(f"\n== step {k}/{len(steps)}: {shown}")
         t0 = time.time()
         rc = run_step(cmd, step_env, log, job["timeout_min"] * 60)
         dur = time.time() - t0
@@ -248,21 +265,12 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = rc
             log("!! step failed; later steps skipped")
             break
+        if args.push and k < len(steps):  # push partial results so a later timeout loses nothing
+            finalize(final=False)
+            push_results(run_dir, run_id, f"{job['name']} step {k}/{len(steps)}", 0, branch, token, log)
     record["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    record["seconds_total"] = round(time.time() - t_run, 1)
     record["exit_code"] = exit_code
-
-    # Keep large files out of git.
-    limit = args.max_file_mb * 1024**2
-    not_committed = []
-    for p in sorted(run_dir.rglob("*")):
-        if p.is_file() and p.stat().st_size > limit:
-            dest = RAW_DIR / run_id / p.relative_to(run_dir)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(p), dest)
-            not_committed.append({"file": str(p.relative_to(REPO)), "moved_to": str(dest.relative_to(REPO)), "mb": round(dest.stat().st_size / 1024**2, 1)})
-    record["not_committed_large_files"] = not_committed
-    (run_dir / "run.json").write_text(json.dumps(record, indent=2, default=str) + "\n")
+    finalize(final=True)
     log(f"\n== run finished: exit={exit_code}  total {record['seconds_total']}s  outputs in {run_dir.relative_to(REPO)}")
 
     if args.push:
@@ -276,6 +284,9 @@ def push_results(run_dir: Path, run_id: str, job_name: str, exit_code: int, bran
     env = git_auth_env(token)
     files = [str(p.relative_to(REPO)) for p in run_dir.rglob("*") if p.is_file()]
     git("add", "-f", "--", *files)
+    if git("diff", "--cached", "--quiet", check=False).returncode == 0:
+        log("== nothing new to commit")
+        return True
     status = "ok" if exit_code == 0 else f"FAILED exit {exit_code}"
     msg = f"Kaggle run {run_id}: {job_name} ({status})"
     c = git("commit", "-q", "-m", msg, check=False)
