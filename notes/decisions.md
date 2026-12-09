@@ -28,3 +28,10 @@ Format: date — decision — reason — alternatives considered.
 - 2026-12-09 — GPU: no GPU code yet. torch is taken from the Kaggle image (not pinned, to avoid re-downloading a
   CUDA build); its version is recorded in each run.json. Any GPU implementation (e.g. a batched PyTorch LIF) must first
   be validated against the brian2 reference.
+- 2026-12-09 — **PROPOSED, awaiting user decision:** use the Allen et al. 2026 central-brain atlas (GEO GSE296540,
+  329,466 central-brain neurons) as the main transcriptomic source for Aim 1, with the Fly Cell Atlas head data as a
+  secondary source (optic lobe, sensory and other types FCA resolves). Assign receptors at two resolutions: cell type
+  where matching is validated, hemilineage elsewhere, with uncertainty. — Reason: per Li et al. 2022 (full text) FCA
+  head annotates 81 mostly neuronal types and leaves most central-brain neurons unannotated. Per Allen et al. 2026,
+  FCA central-brain neurons are 3.8% of their atlas. Per Cachero et al. 2026, ≥20–30 cells are needed per type,
+  while most central types have ~2 neurons per hemisphere. See notes/lit_review.md (b).
