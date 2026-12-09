@@ -35,8 +35,8 @@ the same size)?
    Mark preprints as **[unreviewed preprint]**. Papers not yet opened are listed as "to verify" and
    are not cited as evidence.
 3. **Reproducibility:** every result comes from a script in `scripts/` with a fixed random seed
-   (`fly_receptor_map.config.SEED`, overridable with `--seed`). Record the exact command, the seed and
-   the git commit in `notes/research_log.md`.
+   (`fly_receptor_map.config.SEED`, overridable with `--seed`), run as a job on Kaggle. Record the run id,
+   the exact command, the seed and the git commit in `notes/research_log.md` (all are in run.json).
 4. **Null models and held-out data:** compare every model against null models (e.g. shuffled
    connectomes, shuffled receptor labels, size-matched random neuron sets). Whenever parameters are
    added or fitted, evaluate on held-out data that played no part in fitting.
@@ -67,10 +67,15 @@ data/                   git-ignored; created by scripts/download_data.py
   processed/            derived data (regenerable)
 scripts/                entry points; each result is produced by one script with --seed
   download_data.py      downloads all raw data (pinned versions)
-src/fly_receptor_map/   reusable library code (config.py: paths + SEED + set_seed)
-notebooks/              exploration and Kaggle runner notebooks (no unique logic: they call src/ or scripts/)
-results/                small result tables (committed); results/raw/ and results/cache/ are ignored
+  kaggle_run.py         runs a job, records run.json + log, commits and pushes results (Kaggle)
+  check_environment.py  hardware / hosts / parallel speed-up check
+jobs/                   job specs (<name>.yaml) and next_job.txt for the Kaggle runner
+src/fly_receptor_map/   reusable library code (config.py: paths + seed; compute.py: cores, GPU, parallel_map)
+notebooks/              kaggle_runner.ipynb (no research logic: it only runs jobs)
+results/                small result tables (committed)
+  runs/<run_id>/        one folder per Kaggle run: run.json, log.txt, outputs (committed)
   figures/              figures (committed)
+  raw/, cache/          large outputs (git-ignored)
 notes/
   lit_review.md         papers with opened DOI/arXiv/bioRxiv links; preprints marked
   research_log.md       dated log: what was done, commands, results with numbers, open questions, next step
@@ -92,34 +97,63 @@ Pinned in `scripts/download_data.py` (run `python scripts/download_data.py --lis
 
 ## How to run
 
-### Development container (code, tests, small checks)
+### Division of labour: all computation runs on Kaggle
+
+To save Claude Code usage, **every computation (downloads of large data, simulations, analyses,
+null models, figures) runs in a Kaggle Notebook**, not in the Claude Code container. The container is
+only for writing code, reading results, and tiny smoke tests (seconds, toy inputs).
+
+The loop:
+1. Claude writes/changes a script in `scripts/` (logic in `src/`), adds a job file `jobs/<name>.yaml`,
+   writes the job name into `jobs/next_job.txt`, commits and pushes, and tells the user what to run.
+2. The user opens the Kaggle notebook `notebooks/kaggle_runner.ipynb` and runs it
+   (*Save Version → Save & Run All* runs it in the background). It clones `BRANCH`, installs
+   `requirements.txt`, runs `scripts/kaggle_run.py`, and pushes `results/runs/<run_id>/`
+   (run.json, log.txt, outputs) back to the same branch, even when the job fails.
+3. Claude runs `git pull` (Kaggle pushes to the same branch, so always pull before working and
+   before pushing), reads `results/runs/<run_id>/`, and updates `notes/research_log.md` with the
+   run id, command, seed, commit and the numbers.
+
+Kaggle setup (one-time): Internet **on**; secret `GITHUB_TOKEN` attached (fine-grained token, this
+repository only, *Contents: Read and write*); accelerator GPU only for jobs with `accelerator: gpu`.
+The token is used by git only through environment variables. It is never written to disk or logs,
+and job steps do not see it.
+
+### Jobs and run outputs
+
+- Job format: see the docstring of `scripts/kaggle_run.py`. Steps may use `{seed}`, `{run_dir}`, `{n_jobs}`.
+- Scripts write their outputs to `--out` (default `$FRM_RUN_DIR`), print progress to stdout, and exit
+  non-zero on failure.
+- Files > 50 MB are not committed. They go to `results/raw/<run_id>/` (git-ignored; they remain in the
+  Kaggle notebook output) and are listed in run.json. Keep committed outputs small (CSV/JSON/PNG/SVG).
+- To run a job locally (only tiny ones): `python scripts/kaggle_run.py --job <name>` (without `--push`).
+
+### Using all 4 CPU cores and the GPU
+
+Use `fly_receptor_map.compute`:
+- `parallel_map(func, items)` runs independent units (simulation trials, stimulus conditions, null-model
+  shuffles, cell types) in one process per core (`n_workers()`, which also caps by RAM via
+  `mem_per_worker_gb`). Each worker runs one BLAS/OpenMP/numba thread to avoid oversubscription.
+  This is the default way to use the 4 cores.
+- Seeds for parallel tasks come from `task_seeds(seed, n)`, so results do not depend on the number of workers.
+- brian2: `configure_brian2("cython")`; the compiled-code cache is shared between workers.
+- GPU: `torch_device()` returns `"cuda"` or `"cpu"` (torch comes from the Kaggle image and is not pinned;
+  run.json records its version). Use the GPU only where it is measured to be faster (e.g. batched
+  matrix work, batched simulations in PyTorch), and only after validating GPU code against the CPU/brian2
+  reference on the same inputs. Record the validation in `notes/decisions.md`.
+- `scripts/check_environment.py` (job `check_environment`) reports cores, RAM, GPU and the measured
+  parallel speed-up.
+
+### Development container (writing code, tiny tests only)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e . --no-deps
-python scripts/download_data.py
 pytest
 ```
-
-### Kaggle Notebooks (full simulations)
-
-In the notebook settings, turn **Internet on**. Then in the first cells:
-
-```bash
-!git clone https://github.com/omidiz/fly-receptor-map.git
-%cd fly-receptor-map
-!pip install -q -r requirements.txt && pip install -q -e . --no-deps
-!python scripts/download_data.py
-```
-
-Restart the kernel after the install so the pinned versions are loaded. Run analyses as scripts
-(`!python scripts/<name>.py --seed <seed> ...`) rather than as notebook-only code. Put large
-outputs under `results/raw/`. Copy the summary tables and figures back into the repository, and
-log the command in `notes/research_log.md`. Use `FRM_DATA_DIR` / `FRM_RESULTS_DIR` to redirect paths
-if needed.
 
 ### Seeds
 
 `fly_receptor_map.config.set_seed(seed)` seeds `random`, `numpy` and `brian2`. Parallel
-simulation trials (joblib) must derive per-trial seeds from the run seed, never from the clock.
+tasks derive their seeds from the run seed with `compute.task_seeds`, never from the clock.

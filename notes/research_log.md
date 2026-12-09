@@ -34,3 +34,25 @@ numbers, open questions, next step.
 
 **Next step**
 - Phase 1: literature review (verify the core papers listed in lit_review.md) and pin the Fly Cell Atlas source.
+
+---
+
+## 2026-12-09 — Phase 0b: Kaggle compute pipeline
+
+**Done**
+- `scripts/kaggle_run.py` (job runner + commit/push of `results/runs/<run_id>/`), `jobs/` (job specs,
+  `next_job.txt`), `notebooks/kaggle_runner.ipynb`, `src/fly_receptor_map/compute.py` (cores, RAM, GPU,
+  `parallel_map`, `task_seeds`), `scripts/check_environment.py`.
+
+**Checks (dev container, 4 CPUs, no GPU)**
+- Full runner test against a local bare repository:
+  `GITHUB_TOKEN=<dummy> python scripts/kaggle_run.py --push` (job `check_environment`, seed 20261209).
+  The run downloaded the pinned data (15.9 s), ran the check, committed 6 files authored by the repo owner,
+  and pushed. The token string was found in none of the output files or `.git/config`.
+- brian2 benchmark (8 tasks of a 5000-neuron LIF network, 1 s simulated): serial (one worker process) 39.14 s,
+  4 workers 11.20 s, speed-up 3.49x.
+- `pytest`: all tests pass.
+
+**Next step**
+- User: run `check_environment` on Kaggle, which answers the Kaggle Python version, GPU, speed-up, and whether
+  the Fly Cell Atlas hosts are reachable from there.

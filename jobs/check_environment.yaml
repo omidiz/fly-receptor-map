@@ -1,0 +1,10 @@
+name: check_environment
+description: >
+  Check the Kaggle environment: CPUs, RAM, GPU, Python and package versions vs pins, reachability
+  of data hosts (incl. Fly Cell Atlas), brian2 serial vs parallel speed-up, and a test download
+  of the pinned FlyWire/Shiu data.
+data: [shiu_model, flywire_annotations]
+accelerator: cpu
+timeout_min: 30
+steps:
+  - python scripts/check_environment.py --seed {seed} --out {run_dir}
